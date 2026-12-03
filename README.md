@@ -4,16 +4,23 @@ File Drop sends photos and PDFs from your phone straight to named folders on you
 
 Built with the official [Laravel for Rust](https://laravel.com/blog/introducing-laravel-for-rust) beta and its server-rendered Jinja views. A little browser JavaScript adds native camera capture, preview, and upload feedback. The Docker image contains a single binary with the views and PWA assets embedded. No database or frontend build is required.
 
-## Run on your server
+## Run with Docker
 
 ```sh
 git clone https://github.com/kristoferlund/file-drop.git
 cd file-drop
-mkdir -p inbox state
-FILE_DROP_UID="$(id -u)" FILE_DROP_GID="$(id -g)" docker compose up -d --build
+docker compose up -d --build
 ```
 
-Open `http://127.0.0.1:3000` on the server. File Drop creates `state/config.json` with one **Inbox** destination on first launch. Compose runs the app as the UID/GID you supply (default `1000:1000`). That user needs write access to `state` and the destination folders.
+Open [http://localhost:3000](http://localhost:3000) on the server. **Inbox** is ready on first launch. Docker creates and keeps two volumes: `inbox` for uploads and `state` for the settings file (`/state/config.json` in the container). No `.env` or host directory is needed. If port `3000` is taken, put `FILE_DROP_PORT=3091` in `.env`, recreate the container, and open `http://localhost:3091`.
+
+If you prefer `docker run`, build the same image and attach two named volumes:
+
+```sh
+docker build -t file-drop .
+docker run -d --name file-drop --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 -v file-drop-inbox:/inbox -v file-drop-state:/state file-drop
+```
 
 ### Open it from your phone over Tailscale
 
@@ -23,38 +30,15 @@ On the server, with Tailscale installed and connected:
 tailscale serve --bg 3000
 ```
 
-Open the HTTPS URL printed by Tailscale on a device in your tailnet. In Chrome on Android, open the browser menu and select **Install app** or **Add to Home screen**. To mark session cookies HTTPS-only, put `FILE_DROP_URL=https://<your-machine>.<your-tailnet>.ts.net` into `.env` and rerun `docker compose up -d` with the same UID/GID. You can also keep `FILE_DROP_UID` and `FILE_DROP_GID` in `.env`.
+Use the local port you chose if it differs from `3000`. Add the URL printed by Tailscale to `.env` as `FILE_DROP_URL` (include the scheme and any port), then run `docker compose up -d` again. File Drop accepts both the full `machine.tailnet.ts.net` hostname and its short MagicDNS name automatically. Set `FILE_DROP_HOST_ALIASES` to a comma-separated list only if you use other hostnames. With HTTPS, Android Chrome can install File Drop from its browser menu.
 
 File Drop has no login. Anyone who can reach the app can upload files and change destinations. Compose publishes the port on loopback; use Tailscale Serve and grant access only to the intended people or devices in your tailnet policy.
 
-If you also open File Drop by its short MagicDNS name, set `FILE_DROP_HOST_ALIASES` in `.env` to that name (for example, `FILE_DROP_HOST_ALIASES=my-server`) and recreate the container. Use comma-separated hostnames without schemes or ports for multiple aliases. The hostname in `FILE_DROP_URL` is still accepted.
-
 ## Set up destinations
 
-Create directories on the host first, for example:
+The gear opens **Destinations**. Give a destination any title and enter the full path of an existing folder. The form lists the allowed starting paths. By default, those paths are `/inbox` and its subfolders. Removing a destination leaves the folder and files on disk.
 
-```sh
-mkdir -p inbox/bookkeeping inbox/personal
-```
-
-Tap the cogwheel in File Drop. Under **Add a folder**, enter any title, such as **Bookkeeping inbox**, and use `/inbox/bookkeeping` as the server path. Docker mounts the host's `./inbox` at `/inbox`, so any existing subfolder is available from Settings. To use a different directory as the default inbox, set `FILE_DROP_INBOX=/srv/file-drop` in `.env` and recreate the container.
-
-The settings page lets you add, edit, or remove destinations. Removing one only removes it from the list; its files stay on disk. Settings are saved immediately in `state/config.json`. To manage the same file by hand, stop File Drop before editing it, then start it again:
-
-```json
-{
-  "folders": [
-    { "title": "Bookkeeping inbox", "path": "/inbox/bookkeeping" },
-    { "title": "Personal documents", "path": "/inbox/personal" }
-  ]
-}
-```
-
-Back up the `state` directory and the destination folders as needed. When mounting the configuration yourself, bind-mount its containing directory so File Drop can replace the JSON file atomically.
-
-### Use existing paths on the host
-
-To enter paths like `/srv/documents/receipts` directly in Settings, mount their parent directory once at the same path inside Docker. For example, add this to `compose.override.yaml`:
+To enter an existing host path, mount its parent directory **once**, at the same path inside Docker, and add it to `FILE_DROP_EXTRA_ROOTS`. For example, to allow `/srv/documents/receipts` and any other folder under `/srv/documents`, create `compose.override.yaml` next to `compose.yaml`:
 
 ```yaml
 services:
@@ -69,7 +53,24 @@ services:
           create_host_path: false
 ```
 
-Run `docker compose up -d` to apply the change (or `docker compose up -d --build` if upgrading from an older checkout). After that, you can add or edit any existing destination under `/srv/documents` in the web interface without changing Docker. For multiple parent directories, mount each and include all of their absolute paths in the JSON array. `/inbox` remains available.
+Replace `/srv/documents` with your own absolute path. Run `docker compose up -d` to apply the change. From then on, paste any existing path under that directory into Settings; no per-folder mounts are needed. For several parent directories, mount each one and list them all in the JSON array. The container runs as UID/GID `1000:1000`; that user needs write permission in the destination.
+
+### Store Inbox and settings in host directories
+
+If you prefer regular host folders to Docker volumes, create `inbox` and `state` next to `compose.yaml`, then set the service's volumes in `compose.override.yaml`:
+
+```yaml
+services:
+  file-drop:
+    user: "1000:1000" # Change to the owner of the host directories.
+    volumes:
+      - ./inbox:/inbox
+      - ./state:/state
+```
+
+For an existing installation that already uses `./inbox` and `./state`, add this override **before upgrading** to keep using your existing uploads and destinations. If you also use extra host folders, combine both examples under the same `file-drop` service.
+
+File Drop saves settings immediately in `/state/config.json`. For manual configuration, see [`config.example.json`](config.example.json). Stop File Drop before editing the file and mount its containing directory so File Drop can replace the file atomically.
 
 ## Develop locally
 

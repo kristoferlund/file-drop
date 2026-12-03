@@ -9,9 +9,12 @@ COPY public ./public
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --locked --release && cp target/release/file-drop /file-drop
+RUN install -d -o 1000 -g 1000 /runtime/inbox /runtime/state /runtime/tmp && \
+    chmod 1777 /runtime/tmp
 
 FROM scratch
 COPY --from=build /file-drop /file-drop
+COPY --from=build /runtime/ /
 USER 1000:1000
 ENV SERVER_HOST=0.0.0.0 \
     SERVER_PORT=3000 \

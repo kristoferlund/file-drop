@@ -30,16 +30,10 @@ fn main() -> ExitCode {
             services.instance(folders);
         })
         .with_middleware(move |middleware, config| {
-            let aliases = aliases
-                .split(',')
-                .map(str::trim)
-                .filter(|host| !host.is_empty());
-            let mut hosts: Vec<_> = aliases.collect();
-            if !hosts.is_empty()
-                && let Ok(url) = url::Url::parse(&config.app.url)
+            if let Ok(url) = url::Url::parse(&config.app.url)
                 && let Some(host) = url.host_str()
+                && let Some(hosts) = trusted_hosts(host, &aliases)
             {
-                hosts.push(host);
                 middleware.trust_hosts(hosts);
             }
         })
@@ -62,4 +56,44 @@ fn main() -> ExitCode {
             routing.routes(web::assets);
         })
         .run()
+}
+
+fn trusted_hosts<'a>(host: &'a str, aliases: &'a str) -> Option<Vec<&'a str>> {
+    let mut hosts: Vec<_> = aliases
+        .split(',')
+        .map(str::trim)
+        .filter(|host| !host.is_empty())
+        .collect();
+    if matches!(host, "localhost" | "127.0.0.1" | "[::1]") {
+        hosts.extend(["localhost", "127.0.0.1", "[::1]"]);
+    }
+    if let Some((short, tailnet)) = host
+        .strip_suffix(".ts.net")
+        .and_then(|name| name.split_once('.'))
+        && !short.is_empty()
+        && !tailnet.is_empty()
+        && !tailnet.contains('.')
+    {
+        hosts.push(short);
+    }
+    if hosts.is_empty() {
+        return None;
+    }
+    hosts.push(host);
+    Some(hosts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::trusted_hosts;
+
+    #[test]
+    fn magic_dns_names_get_a_short_alias_without_local_configuration() {
+        assert_eq!(
+            trusted_hosts("server.example-tailnet.ts.net", ""),
+            Some(vec!["server", "server.example-tailnet.ts.net"]),
+        );
+        assert_eq!(trusted_hosts("files.example.com", ""), None);
+        assert_eq!(trusted_hosts("example-tailnet.ts.net", ""), None);
+    }
 }

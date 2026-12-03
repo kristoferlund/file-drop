@@ -4,17 +4,20 @@ if (form) {
   const fileInput = document.querySelector("#file");
   const camera = document.querySelector("#camera");
   const takePhoto = document.querySelector("#take-photo");
+  const chooseFile = document.querySelector("#choose-file");
+  const fileFallback = document.querySelector("#file-fallback");
   const selection = document.querySelector("#selection");
   const filename = document.querySelector("#filename");
   const preview = document.querySelector("#preview");
   const review = document.querySelector("#review");
   const destinations = Array.from(form.querySelectorAll("button[name=destination]"));
-  const controls = [takePhoto, fileInput, ...destinations];
+  const controls = [takePhoto, chooseFile, ...destinations];
   const status = document.querySelector("#upload-status");
   const maxBytes = Number(form.dataset.maxBytes);
   let file;
   let previewUrl;
   let sending = false;
+  let picker = takePhoto;
 
   function announce(message, error = false) {
     status.classList.toggle("error", error);
@@ -23,7 +26,6 @@ if (form) {
 
   function selectFile(nextFile) {
     file = nextFile;
-    fileInput.required = !file;
     selection.hidden = !file;
     review.hidden = !file;
     filename.textContent = file?.name ?? "";
@@ -53,10 +55,20 @@ if (form) {
   }
 
   preview.addEventListener("load", () => { preview.hidden = false; });
-  takePhoto.addEventListener("click", () => camera.click());
+  takePhoto.addEventListener("click", () => {
+    picker = takePhoto;
+    camera.click();
+  });
+  chooseFile.addEventListener("click", () => {
+    picker = chooseFile;
+    fileInput.click();
+  });
   fileInput.addEventListener("change", () => pick(fileInput, camera));
   camera.addEventListener("change", () => pick(camera, fileInput));
   takePhoto.hidden = false;
+  chooseFile.hidden = false;
+  fileFallback.hidden = true;
+  fileInput.required = false;
   selectFile(fileInput.files[0]);
 
   form.addEventListener("submit", async (event) => {
@@ -102,7 +114,7 @@ if (form) {
       feedback.textContent = "→";
       sending = false;
       if (file) button.focus();
-      else takePhoto.focus();
+      else picker.focus();
     }
   });
 }
