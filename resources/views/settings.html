@@ -15,7 +15,10 @@
 <div class="ticket">
   <div class="ticket-body">
     <h2>Add a folder</h2>
-    <p id="folder-root" class="hint">Use an existing directory inside <code>{{ root }}</code>.</p>
+    <p id="folder-roots" class="hint">
+      Paste the full path of a folder on your server. Allowed locations:
+      {% for root in roots %}<code>{{ root }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.
+    </p>
     <form method="post" action="/settings" aria-labelledby="add-folder">
       {{ csrf_field() }}
       <input type="hidden" name="revision" value="{{ revision }}">
@@ -25,7 +28,7 @@
       </div>
       <div class="field">
         <label for="new-path">Server path</label>
-        <input id="new-path" name="path" type="text" required maxlength="4096" aria-describedby="folder-root" autocapitalize="none" autocorrect="off" spellcheck="false" value="{{ retry.path if retry and retry.action == 'add' else '' }}">
+        <input id="new-path" name="path" type="text" required maxlength="4096" aria-describedby="folder-roots" autocapitalize="none" autocorrect="off" spellcheck="false" value="{{ retry.path if retry and retry.action == 'add' else '' }}">
       </div>
       <button id="add-folder" class="button primary" type="submit" name="action" value="add">Add folder <span aria-hidden="true">+</span></button>
     </form>
@@ -50,7 +53,7 @@
         </div>
         <div class="field">
           <label for="path-{{ position }}">Server path</label>
-          <input id="path-{{ position }}" name="path" type="text" required maxlength="4096" aria-describedby="folder-root" autocapitalize="none" autocorrect="off" spellcheck="false" value="{{ retry.path if editing else folder.path }}">
+          <input id="path-{{ position }}" name="path" type="text" required maxlength="4096" aria-describedby="folder-roots" autocapitalize="none" autocorrect="off" spellcheck="false" value="{{ retry.path if editing else folder.path }}">
         </div>
         <div class="row-actions">
           <button class="button secondary" type="submit" name="action" value="edit">Save changes</button>

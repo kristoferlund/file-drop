@@ -35,7 +35,7 @@ Create directories on the host first, for example:
 mkdir -p inbox/bookkeeping inbox/personal
 ```
 
-Tap the cogwheel in File Drop. Under **Add a folder**, enter any title, such as **Bookkeeping inbox**, and use `/inbox/bookkeeping` as the server path. For Docker, these are **container paths**: `./inbox` on the host is mounted at `/inbox`. To use a different host directory, set `FILE_DROP_INBOX=/srv/file-drop` in `.env` and recreate the container. To use several pre-existing directories in different locations, add separate bind mounts in `compose.yaml` under `/inbox`, such as `/srv/accounting/incoming:/inbox/bookkeeping`.
+Tap the cogwheel in File Drop. Under **Add a folder**, enter any title, such as **Bookkeeping inbox**, and use `/inbox/bookkeeping` as the server path. Docker mounts the host's `./inbox` at `/inbox`, so any existing subfolder is available from Settings. To use a different directory as the default inbox, set `FILE_DROP_INBOX=/srv/file-drop` in `.env` and recreate the container.
 
 The settings page lets you add, edit, or remove destinations. Removing one only removes it from the list; its files stay on disk. Settings are saved immediately in `state/config.json`. To manage the same file by hand, stop File Drop before editing it, then start it again:
 
@@ -50,13 +50,32 @@ The settings page lets you add, edit, or remove destinations. Removing one only 
 
 Back up the `state` directory and the destination folders as needed. When mounting the configuration yourself, bind-mount its containing directory so File Drop can replace the JSON file atomically.
 
+### Use existing paths on the host
+
+To enter paths like `/srv/documents/receipts` directly in Settings, mount their parent directory once at the same path inside Docker. For example, add this to `compose.override.yaml`:
+
+```yaml
+services:
+  file-drop:
+    environment:
+      FILE_DROP_EXTRA_ROOTS: '["/srv/documents"]'
+    volumes:
+      - type: bind
+        source: /srv/documents
+        target: /srv/documents
+        bind:
+          create_host_path: false
+```
+
+Run `docker compose up -d` to apply the change (or `docker compose up -d --build` if upgrading from an older checkout). After that, you can add or edit any existing destination under `/srv/documents` in the web interface without changing Docker. For multiple parent directories, mount each and include all of their absolute paths in the JSON array. `/inbox` remains available.
+
 ## Develop locally
 
 ```sh
 cargo run --locked
 ```
 
-Open `http://127.0.0.1:8000`. Native runs create an `inbox` and `state/config.json` relative to the working directory. Use `FILE_DROP_ROOT` to point to a different existing upload root, `FILE_DROP_CONFIG` for another JSON file location, or `SERVER_HOST` and `SERVER_PORT` to change the listener. All destinations must resolve to directories inside the upload root. The health endpoint is `GET /up`.
+Open `http://127.0.0.1:8000`. Native runs create an `inbox` and `state/config.json` relative to the working directory. Use `FILE_DROP_ROOT` to change the default upload root, `FILE_DROP_EXTRA_ROOTS` to allow destinations under other existing directories, `FILE_DROP_CONFIG` to change the JSON file location, or `SERVER_HOST` and `SERVER_PORT` to change the listener. The health endpoint is `GET /up`.
 
 ```sh
 cargo fmt --check

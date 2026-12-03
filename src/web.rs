@@ -235,12 +235,17 @@ fn settings_page(
     retry: Option<&FolderForm>,
 ) -> Response {
     let snapshot = folders.snapshot();
+    let roots: Vec<_> = folders
+        .roots()
+        .iter()
+        .map(|root| root.to_string_lossy())
+        .collect();
     Response::new(view(
         "drop::settings",
         data! {
             revision => snapshot.revision,
             folders => snapshot.folders(),
-            root => folders.root().to_string_lossy(),
+            roots,
             saved,
             error,
             retry => retry.filter(|form| form.revision == snapshot.revision),

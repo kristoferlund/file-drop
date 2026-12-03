@@ -63,7 +63,7 @@ pub(crate) enum FolderError {
 }
 
 pub(crate) struct Folders {
-    root: PathBuf,
+    roots: Vec<PathBuf>,
     config_path: PathBuf,
     state: Mutex<Snapshot>,
 }
@@ -82,14 +82,24 @@ impl Folders {
         let config_path = env::var_os("FILE_DROP_CONFIG")
             .map(|path| current_dir.join(path))
             .unwrap_or_else(|| current_dir.join("state/config.json"));
-        Self::load(&root, config_path)
+        let extra_roots: Vec<PathBuf> = match env::var("FILE_DROP_EXTRA_ROOTS") {
+            Ok(value) => serde_json::from_str(&value)
+                .context("FILE_DROP_EXTRA_ROOTS must be a JSON array of absolute paths")?,
+            Err(env::VarError::NotPresent) => Vec::new(),
+            Err(error) => return Err(error).context("could not read FILE_DROP_EXTRA_ROOTS"),
+        };
+        Self::load(&root, &extra_roots, config_path)
     }
 
-    fn load(root: &Path, config_path: PathBuf) -> Result<Self> {
-        let root = root
-            .canonicalize()
-            .with_context(|| format!("could not open upload root {}", root.display()))?;
-        ensure!(root.is_dir(), "upload root is not a directory");
+    fn load(root: &Path, extra_roots: &[PathBuf], config_path: PathBuf) -> Result<Self> {
+        let root = canonical_root(root)?;
+        let mut roots = vec![root.clone()];
+        for path in extra_roots {
+            let path = canonical_root(path)?;
+            if !roots.contains(&path) {
+                roots.push(path);
+            }
+        }
         let config = match File::open(&config_path) {
             Ok(file) => serde_json::from_reader(file)
                 .with_context(|| format!("invalid JSON in {}", config_path.display()))?,
@@ -121,7 +131,7 @@ impl Folders {
         }
 
         Ok(Self {
-            root,
+            roots,
             config_path,
             state: Mutex::new(Snapshot {
                 revision: Uuid::new_v4(),
@@ -130,8 +140,8 @@ impl Folders {
         })
     }
 
-    pub(crate) fn root(&self) -> &Path {
-        &self.root
+    pub(crate) fn roots(&self) -> &[PathBuf] {
+        &self.roots
     }
 
     pub(crate) fn snapshot(&self) -> Snapshot {
@@ -203,11 +213,11 @@ impl Folders {
 
     fn directory(&self, folder: &Folder) -> Result<PathBuf, FolderError> {
         let directory = Path::new(&folder.path).canonicalize().map_err(|_| {
-            FolderError::Invalid("That folder is unavailable. Check that the server path exists.")
+            FolderError::Invalid("File Drop can't see that folder. Check the path and the allowed locations in Settings.")
         })?;
-        if !directory.starts_with(&self.root) {
+        if !self.roots.iter().any(|root| directory.starts_with(root)) {
             return Err(FolderError::Invalid(
-                "The folder must be inside the upload root.",
+                "Choose a directory inside one of the allowed locations in Settings.",
             ));
         }
         if !directory.is_dir() {
@@ -221,6 +231,23 @@ impl Folders {
     fn state(&self) -> MutexGuard<'_, Snapshot> {
         self.state.lock().unwrap_or_else(|error| error.into_inner())
     }
+}
+
+fn canonical_root(path: &Path) -> Result<PathBuf> {
+    ensure!(
+        path.is_absolute(),
+        "upload root must be an absolute path: {}",
+        path.display()
+    );
+    let root = path
+        .canonicalize()
+        .with_context(|| format!("could not open upload root {}", path.display()))?;
+    ensure!(
+        root.is_dir(),
+        "upload root is not a directory: {}",
+        path.display()
+    );
+    Ok(root)
 }
 
 fn validate_folder(folder: &Folder) -> Result<(), FolderError> {
@@ -266,7 +293,7 @@ mod tests {
         let receipts = root.join("receipts");
         let config_path = temp.path().join("config.json");
         fs::create_dir_all(&receipts)?;
-        let folders = Folders::load(&root, config_path.clone())?;
+        let folders = Folders::load(&root, &[], config_path.clone())?;
         folders.change(
             folders.snapshot().revision,
             Change::Add(Folder {
@@ -284,7 +311,7 @@ mod tests {
             Err(FolderError::Stale)
         ));
         assert!(!receipts.join("photo.jpg").exists());
-        let reloaded = Folders::load(&root, config_path)?;
+        let reloaded = Folders::load(&root, &[], config_path)?;
         reloaded.save_upload(reloaded.snapshot().revision, 0, &source, "photo.jpg")?;
         assert_eq!(fs::read(receipts.join("photo.jpg"))?, b"photo");
         Ok(())
@@ -299,7 +326,7 @@ mod tests {
         let outside = temp.path().join("outside");
         fs::create_dir_all(&directory)?;
         fs::create_dir(&outside)?;
-        let folders = Folders::load(&root, temp.path().join("config.json"))?;
+        let folders = Folders::load(&root, &[], temp.path().join("config.json"))?;
         folders.change(
             folders.snapshot().revision,
             Change::Add(Folder {
@@ -317,6 +344,37 @@ mod tests {
             Err(FolderError::Invalid(_))
         ));
         assert!(!outside.join("photo.jpg").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn an_existing_subfolder_of_an_extra_root_can_be_added_and_used() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let inbox = temp.path().join("inbox");
+        let shared = temp.path().join("Shared");
+        let receipts = shared.join("Bokföring/00 Inkorg");
+        fs::create_dir(&inbox)?;
+        fs::create_dir_all(&receipts)?;
+        let folders = Folders::load(&inbox, &[shared], temp.path().join("config.json"))?;
+        let snapshot = folders.snapshot();
+        assert_eq!(
+            snapshot.folders()[0].path,
+            inbox.canonicalize()?.to_string_lossy()
+        );
+        folders.change(
+            snapshot.revision,
+            Change::Add(Folder {
+                title: "Receipts".into(),
+                path: receipts.to_string_lossy().into_owned(),
+            }),
+        )?;
+        let source = temp.path().join("upload");
+        fs::write(&source, b"photo")?;
+
+        folders.save_upload(folders.snapshot().revision, 1, &source, "photo.jpg")?;
+
+        assert_eq!(fs::read(receipts.join("photo.jpg"))?, b"photo");
+        assert!(!inbox.join("photo.jpg").exists());
         Ok(())
     }
 }
