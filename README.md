@@ -1,8 +1,8 @@
 # File Drop
 
-File Drop sends photos and PDFs from your phone straight to named folders on your own server. Open the app, take a photo or choose a file, then tap a destination to send it.
+I built File Drop to try out the new [Laravel for Rust](https://laravel.com/blog/introducing-laravel-for-rust) beta. It’s a minimal app I run in Docker on my own server and access over my Tailscale network.
 
-Built with the official [Laravel for Rust](https://laravel.com/blog/introducing-laravel-for-rust) beta and its server-rendered Jinja views. A little browser JavaScript adds native camera capture, preview, and upload feedback. The Docker image contains a single binary with the views and PWA assets embedded. No database or frontend build is required.
+I can take a photo or choose a file on my phone, then tap a named folder to send it straight to the server. Laravel renders the pages with Jinja, and a little browser JavaScript handles camera capture, previews, and upload feedback. The Docker image is a single binary with the views and PWA assets embedded. There’s no database or frontend build step.
 
 ## Run with Docker
 
