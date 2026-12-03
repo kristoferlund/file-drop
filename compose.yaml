@@ -1,0 +1,27 @@
+services:
+  file-drop:
+    build: .
+    image: file-drop:local
+    user: "${FILE_DROP_UID:-1000}:${FILE_DROP_GID:-1000}"
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      APP_NAME: File Drop
+      APP_URL: "${FILE_DROP_URL:-http://127.0.0.1:3000}"
+    volumes:
+      - type: bind
+        source: "${FILE_DROP_INBOX:-./inbox}"
+        target: /inbox
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./state
+        target: /state
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=96m,mode=1777
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped

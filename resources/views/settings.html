@@ -1,0 +1,66 @@
+{% extends "drop::layout" %}
+{% block title %}Destinations · File Drop{% endblock %}
+{% block tools %}
+<a class="back-link" href="/"><span aria-hidden="true">←</span> Back to upload</a>
+{% endblock %}
+{% block main %}
+<div class="intro">
+  <p class="eyebrow">Settings</p>
+  <h1>Destinations.</h1>
+  <p>Name the folders you want to send files to.</p>
+</div>
+{% if error or saved %}
+<p class="notice{% if error %} error{% endif %}" role="status">{{ error or saved }}</p>
+{% endif %}
+<div class="ticket">
+  <div class="ticket-body">
+    <h2>Add a folder</h2>
+    <p id="folder-root" class="hint">Use an existing directory inside <code>{{ root }}</code>.</p>
+    <form method="post" action="/settings" aria-labelledby="add-folder">
+      {{ csrf_field() }}
+      <input type="hidden" name="revision" value="{{ revision }}">
+      <div class="field">
+        <label for="new-title">Title</label>
+        <input id="new-title" name="title" type="text" required maxlength="100" placeholder="Bookkeeping inbox" value="{{ retry.title if retry and retry.action == 'add' else '' }}">
+      </div>
+      <div class="field">
+        <label for="new-path">Server path</label>
+        <input id="new-path" name="path" type="text" required maxlength="4096" aria-describedby="folder-root" autocapitalize="none" autocorrect="off" spellcheck="false" value="{{ retry.path if retry and retry.action == 'add' else '' }}">
+      </div>
+      <button id="add-folder" class="button primary" type="submit" name="action" value="add">Add folder <span aria-hidden="true">+</span></button>
+    </form>
+  </div>
+</div>
+{% if folders %}
+<section class="folders">
+  <h2>Saved folders</h2>
+  <ul>
+    {% for folder in folders %}
+    {% set position = loop.index0 %}
+    {% set editing = retry and retry.action == 'edit' and retry.index == position %}
+    <li class="ticket ticket-body">
+      <h3 id="folder-{{ position }}">{{ folder.title }}</h3>
+      <form method="post" action="/settings" aria-labelledby="folder-{{ position }}">
+        {{ csrf_field() }}
+        <input type="hidden" name="revision" value="{{ revision }}">
+        <input type="hidden" name="index" value="{{ position }}">
+        <div class="field">
+          <label for="title-{{ position }}">Title</label>
+          <input id="title-{{ position }}" name="title" type="text" required maxlength="100" value="{{ retry.title if editing else folder.title }}">
+        </div>
+        <div class="field">
+          <label for="path-{{ position }}">Server path</label>
+          <input id="path-{{ position }}" name="path" type="text" required maxlength="4096" aria-describedby="folder-root" autocapitalize="none" autocorrect="off" spellcheck="false" value="{{ retry.path if editing else folder.path }}">
+        </div>
+        <div class="row-actions">
+          <button class="button secondary" type="submit" name="action" value="edit">Save changes</button>
+          <button class="button remove" type="submit" name="action" value="remove" formnovalidate aria-label="Remove {{ folder.title }}">Remove</button>
+        </div>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="hint">Removing a destination keeps the folder and its files on your server.</p>
+</section>
+{% endif %}
+{% endblock %}

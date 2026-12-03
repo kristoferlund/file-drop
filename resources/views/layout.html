@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e9eff4">
+  <title>{% block title %}File Drop{% endblock %}</title>
+  <link rel="manifest" href="/assets/manifest.webmanifest">
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <link rel="stylesheet" href="/assets/app.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <a class="brand" href="/">
+        <img src="/assets/icon.svg" alt="" width="34" height="34">
+        File Drop
+      </a>
+      {% block tools %}{% endblock %}
+    </header>
+    <main>
+      {% block main %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,64 @@
+{% extends "drop::layout" %}
+{% block tools %}
+<a class="icon-button" href="/settings" aria-label="Settings">
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="22" height="22">
+    <path d="M10 3h4l.6 2.4 1.7 1 2.4-.7 2 3.5-1.8 1.7v2.2l1.8 1.7-2 3.5-2.4-.7-1.7 1L14 21h-4l-.6-2.4-1.7-1-2.4.7-2-3.5L5.1 13v-2.2L3.3 9.1l2-3.5 2.4.7 1.7-1L10 3Z"/>
+    <circle cx="12" cy="12" r="3"/>
+  </svg>
+</a>
+{% endblock %}
+{% block main %}
+<div class="intro">
+  <p class="eyebrow">From this device <span aria-hidden="true">→</span><span class="sr-only"> to </span> your server</p>
+  <h1>Send a file.</h1>
+  <p>Take a photo or pick a file, then choose where it goes.</p>
+</div>
+<section class="ticket" aria-label="Send a file">
+  {% if destinations %}
+  <form id="upload" method="post" action="/api/upload" enctype="multipart/form-data" data-max-bytes="{{ max_bytes }}">
+    {{ csrf_field() }}
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <div class="ticket-body">
+      <p class="eyebrow">01 <span>Pick a file</span></p>
+      <button class="button primary camera-button" type="button" id="take-photo" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+          <path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="3.5"/>
+        </svg>
+        Take a photo
+      </button>
+      <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+      <div class="file-picker">
+        <label for="file">Choose a file</label>
+        <input id="file" name="file" type="file" accept="{{ file_types }}" aria-describedby="formats" required>
+      </div>
+      <div class="selection" id="selection" hidden>
+        <img id="preview" alt="" hidden>
+        <span id="filename"></span>
+      </div>
+    </div>
+    <div class="ticket-review" id="review">
+      <p class="eyebrow">02 <span>Pick a destination</span></p>
+      <p class="hint">Choose a folder to send the file.</p>
+      <div class="destinations">
+        {% for title in destinations %}
+        <button class="button primary" type="submit" name="destination" value="{{ loop.index0 }}" aria-label="Send to {{ title }}">
+          {{ title }} <span aria-hidden="true">→</span>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+  </form>
+  {% else %}
+  <div class="ticket-body empty">
+    <h2>No destinations yet</h2>
+    <p>Add a folder before sending your first file.</p>
+    <a class="button primary" href="/settings">Set up a folder <span aria-hidden="true">→</span></a>
+  </div>
+  {% endif %}
+  <div class="ticket-stub">
+    <span id="formats">JPEG, PNG, WebP, HEIC/HEIF or PDF</span>
+    <span>20 MiB max</span>
+  </div>
+</section>
+<p id="upload-status" class="notice{% if error %} error{% endif %}" role="status" aria-atomic="true">{{ error or saved or "" }}</p>
+{% endblock %}
