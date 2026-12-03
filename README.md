@@ -27,6 +27,8 @@ Open the HTTPS URL printed by Tailscale on a device in your tailnet. In Chrome o
 
 File Drop has no login. Anyone who can reach the app can upload files and change destinations. Compose publishes the port on loopback; use Tailscale Serve and grant access only to the intended people or devices in your tailnet policy.
 
+If you also open File Drop by its short MagicDNS name, set `FILE_DROP_HOST_ALIASES` in `.env` to that name (for example, `FILE_DROP_HOST_ALIASES=my-server`) and recreate the container. Use comma-separated hostnames without schemes or ports for multiple aliases. The hostname in `FILE_DROP_URL` is still accepted.
+
 ## Set up destinations
 
 Create directories on the host first, for example:

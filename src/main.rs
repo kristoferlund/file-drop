@@ -1,7 +1,7 @@
 mod folders;
 mod web;
 
-use std::process::ExitCode;
+use std::{env, process::ExitCode};
 
 use laravel::Application;
 use laravel::crypt::Encrypter;
@@ -18,6 +18,7 @@ fn main() -> ExitCode {
         }
     };
 
+    let aliases = env::var("FILE_DROP_HOST_ALIASES").unwrap_or_default();
     Application::configure()
         .with_config(|config, _| {
             if config.app.key.as_deref().is_none_or(str::is_empty) {
@@ -27,6 +28,20 @@ fn main() -> ExitCode {
         })
         .with_services(move |services| {
             services.instance(folders);
+        })
+        .with_middleware(move |middleware, config| {
+            let aliases = aliases
+                .split(',')
+                .map(str::trim)
+                .filter(|host| !host.is_empty());
+            let mut hosts: Vec<_> = aliases.collect();
+            if !hosts.is_empty()
+                && let Ok(url) = url::Url::parse(&config.app.url)
+                && let Some(host) = url.host_str()
+            {
+                hosts.push(host);
+                middleware.trust_hosts(hosts);
+            }
         })
         .with_views(|views, _| {
             views.namespace("drop", laravel::embed!("resources/views"));
